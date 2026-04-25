@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@theme {
+  --color-brand-primary: #4f46e5;
+  --color-brand-secondary: #0ea5e9;
+  --color-brand-background: #020617;
+  
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-slate-950 text-slate-50 antialiased font-sans;
+  }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  @apply bg-slate-950;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-slate-800 rounded-full hover:bg-slate-700 transition-colors;
+}
+
+.markdown-body {
+  @apply text-sm leading-relaxed;
+}
+
+.markdown-body p {
+  @apply mb-3;
+}
+
+.markdown-body h1, .markdown-body h2, .markdown-body h3 {
+  @apply font-bold mt-4 mb-2 text-slate-100;
+}
+
+.markdown-body ul, .markdown-body ol {
+  @apply pl-5 mb-3 list-disc;
+}
+
+.markdown-body code {
+  @apply bg-slate-800 px-1 py-0.5 rounded text-[13px] font-mono text-indigo-300;
+}
+
+.markdown-body pre {
+  @apply bg-slate-900/50 text-slate-200 p-4 rounded-xl overflow-x-auto mb-3 font-mono text-[12px] border border-white/5;
+}
+
+.bento-card {
+  @apply bg-slate-900 rounded-3xl border border-slate-800 shadow-xl overflow-hidden;
+}
+
+.bento-gradient-card {
+  @apply bg-gradient-to-br from-indigo-600 to-blue-700 rounded-3xl shadow-xl border border-white/10;
+}
+

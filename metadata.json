@@ -1,0 +1,8 @@
+{
+  "name": "Universal Learning Assistant",
+  "description": "An elite adaptive STEM tutor that dynamically adjusts complexity, uses universal analogies, and applies the Socratic method to support global learners.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": []
+}
