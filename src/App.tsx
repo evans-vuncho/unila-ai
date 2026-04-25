@@ -18,7 +18,16 @@ import {
   FileText,
   Image as LucideImage,
   Trash2,
-  Camera
+  Camera,
+  Brain,
+  Check,
+  Trophy,
+  HelpCircle,
+  Award,
+  LogOut,
+  Code,
+  MessageSquare,
+  ArrowRight
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
@@ -28,7 +37,6 @@ import { cn } from './lib/utils';
 import { useAuth } from './lib/AuthContext';
 import { Login } from './components/Login';
 import { chatService, ChatSession, ChatMessage } from './lib/chatService';
-import { LogOut } from 'lucide-react';
 
 // Initialize mermaid
 mermaid.initialize({
@@ -104,12 +112,26 @@ const EXAMPLE_QUESTIONS = [
   { label: "High School Chemistry", question: "Can you explain what a limiting reactant is?" },
   { label: "University Computer Science", question: "Can you explain synchronous vs. asynchronous programming?" },
   { label: "Calculus Fundamentals", question: "What is a derivative actually measuring in the real world?" },
-  { label: "Localized STEM", question: "Mazee, can you explain electrical resistance in Sheng?" }
+  { label: "Localized STEM", question: "Mazee, can you explain electrical resistance in Sheng?" },
+  { label: "Mastery Test", question: "Generate a quick STEM challenge for my current level!" }
 ];
 
 const MAX_CHARS = 1000;
 
 type ThemeName = 'MATH_BLUE' | 'SCIENCE_GREEN' | 'CYBER_TERMINAL' | 'HISTORY_PARCHMENT' | 'DEV_STUDIO' | 'GENERAL_LIGHT';
+
+interface ExamQuestion {
+  id: number;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+interface ExamData {
+  title: string;
+  questions: ExamQuestion[];
+}
 
 interface ThemeConfig {
   bg: string;
@@ -183,6 +205,9 @@ export default function App() {
   const [isAdjustingComplexity, setIsAdjustingComplexity] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [theme, setTheme] = useState<ThemeName>('GENERAL_LIGHT');
+  const [activeExam, setActiveExam] = useState<ExamData | null>(null);
+  const [viewMode, setViewMode] = useState<'chat' | 'exams'>('chat');
+  const [examResults, setExamResults] = useState<{ score: number, total: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
@@ -355,10 +380,23 @@ export default function App() {
         }
       }
 
+      // Handle exam generation tag
+      const examTagRegex = /\[GENERATE_EXAM: (.*?)\]/;
+      const examMatch = response.match(examTagRegex);
+      if (examMatch) {
+        try {
+          const examData = JSON.parse(examMatch[1]);
+          setActiveExam(examData);
+          setExamResults(null);
+        } catch (e) {
+          console.error("Failed to parse exam data:", e);
+        }
+      }
+
       // Handle image generation tag
       const imageTagRegex = /\[GENERATE_IMAGE: (.*?)\]/;
       const match = response.match(imageTagRegex);
-      let cleanedContent = response.replace(themeTagRegex, '').replace(imageTagRegex, '').trim();
+      let cleanedContent = response.replace(themeTagRegex, '').replace(imageTagRegex, '').replace(examTagRegex, '').trim();
 
       const imagePrompt = match ? match[1] : null;
       let generatedImageUrl = '';
@@ -502,19 +540,21 @@ export default function App() {
 
         {/* Main Interaction Area */}
         <div className={cn("col-span-1 md:col-span-3 row-span-1 lg:row-span-4 bento-card flex flex-col relative backdrop-blur-sm", currentTheme.card, currentTheme.border)}>
-          <div className="p-4 border-b border-white/5 flex items-center justify-between bg-black/20 sticky top-0 z-10">
-            <div className="flex items-center gap-2">
-              <div className={cn("h-2 w-2 rounded-full animate-pulse", theme === 'CYBER_TERMINAL' ? "bg-green-500" : "bg-indigo-500")} />
-              <h2 className={cn("text-sm font-semibold", currentTheme.text)}>Learning Stream</h2>
-            </div>
-            <button 
-              onClick={startNewChat}
-              className="p-1.5 text-slate-500 hover:text-indigo-400 hover:bg-white/5 rounded-lg transition-colors"
-              title="Reset Session"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-          </div>
+          {viewMode === 'chat' ? (
+            <>
+              <div className="p-4 border-b border-white/5 flex items-center justify-between bg-black/20 sticky top-0 z-10">
+                <div className="flex items-center gap-2">
+                  <div className={cn("h-2 w-2 rounded-full animate-pulse", theme === 'CYBER_TERMINAL' ? "bg-green-500" : "bg-indigo-500")} />
+                  <h2 className={cn("text-sm font-semibold", currentTheme.text)}>Learning Stream</h2>
+                </div>
+                <button 
+                  onClick={startNewChat}
+                  className="p-1.5 text-slate-500 hover:text-indigo-400 hover:bg-white/5 rounded-lg transition-colors"
+                  title="Reset Session"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
 
           <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 scroll-smooth">
             {messages.length === 0 ? (
@@ -760,14 +800,36 @@ export default function App() {
               </div>
             </form>
           </div>
-
-        </div>
+        </>
+      ) : (
+        <ExamsExplorer onStartExam={(exam) => setActiveExam(exam)} theme={theme} />
+      )}
+    </div>
 
         {/* Sidebar Cards Area (col-span-1 row-span-4) */}
         <div className="col-span-1 row-span-1 lg:row-span-4 flex flex-col gap-4">
           {/* Session History Card */}
           <div className={cn("flex-1 bento-card p-5 flex flex-col min-h-[160px]", currentTheme.card, currentTheme.border)}>
-            <span className={cn("text-[10px] uppercase tracking-widest font-bold mb-3 italic", currentTheme.accent)}>Session History</span>
+            <div className="flex gap-4 mb-4 border-b border-white/5 pb-2">
+              <button 
+                onClick={() => setViewMode('chat')}
+                className={cn(
+                  "text-[10px] uppercase tracking-widest font-bold italic transition-colors", 
+                  viewMode === 'chat' ? currentTheme.accent : "text-slate-500 hover:text-slate-300"
+                )}
+              >
+                Learning
+              </button>
+              <button 
+                onClick={() => setViewMode('exams')}
+                className={cn(
+                  "text-[10px] uppercase tracking-widest font-bold italic transition-colors", 
+                  viewMode === 'exams' ? currentTheme.accent : "text-slate-500 hover:text-slate-300"
+                )}
+              >
+                Mastery
+              </button>
+            </div>
             <div className="flex-1 overflow-y-auto pr-1 space-y-2">
               {sessions.length === 0 ? (
                 <p className="text-[10px] text-slate-500 text-center py-8">No previous sessions</p>
@@ -863,7 +925,340 @@ export default function App() {
         </div>
 
       </div>
+
+      <AnimatePresence>
+        {activeExam && (
+          <ExamModal 
+            exam={activeExam} 
+            theme={theme}
+            onClose={() => setActiveExam(null)} 
+          />
+        )}
+      </AnimatePresence>
     </div>
+  );
+}
+
+function ExamsExplorer({ onStartExam, theme }: { onStartExam: (exam: ExamData) => void, theme: ThemeName }) {
+  const currentTheme = THEMES[theme];
+  const [topic, setTopic] = useState("");
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  const handleGenerateCustom = async () => {
+    if (!topic.trim()) return;
+    setIsGenerating(true);
+    try {
+      const response = await getChatResponse(
+        [{ role: 'user', parts: `Generate a 5-question STEM exam about: ${topic}. Use localized analogies and Swahili/Sheng encouragement.` }],
+        []
+      );
+      const examTagRegex = /\[GENERATE_EXAM: (.*?)\]/;
+      const match = response.match(examTagRegex);
+      if (match) {
+        const examData = JSON.parse(match[1]);
+        onStartExam(examData);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const PRESET_EXAMS = [
+    { title: "GCSE Physics: Circuits", level: "Intermediate", questions: 5, icon: <Brain className="w-6 h-6 text-blue-400" /> },
+    { title: "Organic Chemistry: Alkanes", level: "Advanced", questions: 5, icon: <LucideImage className="w-6 h-6 text-emerald-400" /> },
+    { title: "CS: Data Structures", level: "University", questions: 5, icon: <Code className="w-6 h-6 text-purple-400" /> },
+    { title: "Biology: Homeostasis", level: "High School", questions: 5, icon: <Award className="w-6 h-6 text-orange-400" /> }
+  ];
+
+  return (
+    <div className={cn("flex-1 overflow-auto p-8", currentTheme.bg)}>
+      <div className="max-w-4xl mx-auto">
+        <header className="mb-12">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="p-3 bg-indigo-500/10 rounded-2xl">
+              <Award className="w-8 h-8 text-indigo-500" />
+            </div>
+            <h1 className={cn("text-4xl font-black tracking-tight", currentTheme.text)}>STEM Certifications</h1>
+          </div>
+          <p className="text-slate-400 text-lg leading-relaxed max-w-2xl">
+            Test your knowledge with localized STEM challenges. Master concepts through interactive exams designed to mimic real-world teacher interaction.
+          </p>
+        </header>
+
+        <section className="mb-16">
+          <h2 className={cn("text-xl font-bold mb-6 flex items-center gap-2", currentTheme.text)}>
+            <Sparkles className="w-5 h-5 text-yellow-500" />
+            Generate Custom Exam
+          </h2>
+          <div className="bg-white/5 border border-white/10 rounded-[2.5rem] p-8 backdrop-blur-md flex flex-col md:flex-row gap-4 items-center shadow-2xl">
+            <input 
+              type="text" 
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              placeholder="Enter a topic (e.g. Electrical resistance, Calculus integration...)"
+              className="flex-1 bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+            />
+            <button 
+              onClick={handleGenerateCustom}
+              disabled={isGenerating || !topic.trim()}
+              className="px-8 py-4 bg-indigo-600 hover:bg-indigo-500 text-white rounded-2xl font-bold transition-all disabled:opacity-50 flex items-center gap-2 whitespace-nowrap active:scale-95"
+            >
+              {isGenerating ? "Preparing Challege..." : "Generate Mastery Test"}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </section>
+
+        <section>
+          <h2 className={cn("text-xl font-bold mb-6", currentTheme.text)}>Popular Challenges</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {PRESET_EXAMS.map((exam, idx) => (
+              <motion.button
+                key={idx}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => setTopic(exam.title)}
+                className="bg-white/5 border border-white/10 p-6 rounded-3xl flex items-center gap-6 text-left group hover:bg-white/10 transition-all"
+              >
+                <div className="w-14 h-14 bg-white/5 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform">
+                  {exam.icon}
+                </div>
+                <div className="flex-1">
+                  <h3 className={cn("font-bold text-lg", currentTheme.text)}>{exam.title}</h3>
+                  <div className="flex items-center gap-3 mt-1">
+                    <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">{exam.level}</span>
+                    <span className="text-white/20">•</span>
+                    <span className="text-xs text-slate-400">{exam.questions} Questions</span>
+                  </div>
+                </div>
+                <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+                  <ArrowRight className="w-5 h-5 text-indigo-400" />
+                </div>
+              </motion.button>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function ExamModal({ exam, theme, onClose }: { exam: ExamData, theme: ThemeName, onClose: () => void }) {
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [isAnswered, setIsAnswered] = useState(false);
+  const [score, setScore] = useState(0);
+  const [showResults, setShowResults] = useState(false);
+
+  const currentQuestion = exam.questions[currentQuestionIndex];
+  const currentTheme = THEMES[theme];
+
+  const handleOptionSelect = (index: number) => {
+    if (isAnswered) return;
+    setSelectedOption(index);
+  };
+
+  const handleNext = () => {
+    if (selectedOption === currentQuestion.correctIndex) {
+      setScore(s => s + 1);
+    }
+
+    if (currentQuestionIndex < exam.questions.length - 1) {
+      setCurrentQuestionIndex(currentQuestionIndex + 1);
+      setSelectedOption(null);
+      setIsAnswered(false);
+    } else {
+      setShowResults(true);
+    }
+  };
+
+  const handleCheck = () => {
+    if (selectedOption === null) return;
+    setIsAnswered(true);
+  };
+
+  return (
+    <motion.div 
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+    >
+      <motion.div 
+        initial={{ scale: 0.9, y: 20 }}
+        animate={{ scale: 1, y: 0 }}
+        className={cn(
+          "w-full max-w-2xl rounded-[2.5rem] border p-8 flex flex-col relative overflow-hidden",
+          currentTheme.card, currentTheme.border
+        )}
+      >
+        <button 
+          onClick={onClose}
+          className="absolute top-6 right-6 p-2 hover:bg-white/10 rounded-full transition-colors z-10"
+        >
+          <X className="w-5 h-5 text-slate-400" />
+        </button>
+
+        {!showResults ? (
+          <>
+            <div className="mb-8 relative z-10">
+              <div className="flex items-center gap-2 mb-2">
+                <Brain className={cn("w-5 h-5", currentTheme.accent)} />
+                <span className="text-xs font-bold uppercase tracking-widest text-slate-500">
+                  Question {currentQuestionIndex + 1} of {exam.questions.length}
+                </span>
+              </div>
+              <h2 className={cn("text-2xl font-bold leading-tight", currentTheme.text)}>
+                {currentQuestion.question}
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 mb-8 relative z-10">
+              {currentQuestion.options.map((option, idx) => {
+                let bgColor = "bg-white/5 hover:bg-white/10";
+                let borderColor = "border-white/10";
+                
+                if (isAnswered) {
+                  if (idx === currentQuestion.correctIndex) {
+                    bgColor = "bg-emerald-500/20";
+                    borderColor = "border-emerald-500";
+                  } else if (idx === selectedOption) {
+                    bgColor = "bg-red-500/20";
+                    borderColor = "border-red-500";
+                  }
+                } else if (selectedOption === idx) {
+                  bgColor = cn(theme === 'CYBER_TERMINAL' ? "bg-green-500/20" : "bg-indigo-500/20");
+                  borderColor = cn(theme === 'CYBER_TERMINAL' ? "border-green-500" : "border-indigo-500");
+                }
+
+                return (
+                  <button
+                    key={idx}
+                    onClick={() => handleOptionSelect(idx)}
+                    disabled={isAnswered}
+                    className={cn(
+                      "w-full p-4 rounded-2xl border text-left flex items-center gap-4 transition-all",
+                      bgColor, borderColor,
+                      isAnswered && idx === currentQuestion.correctIndex ? "ring-2 ring-emerald-500/20 shadow-[0_0_15px_rgba(16,185,129,0.2)]" : ""
+                    )}
+                  >
+                    <div className={cn(
+                      "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold",
+                      selectedOption === idx ? "bg-white text-slate-900" : "bg-white/10 text-slate-400"
+                    )}>
+                      {String.fromCharCode(65 + idx)}
+                    </div>
+                    <span className={cn("text-base font-medium", currentTheme.text)}>{option}</span>
+                    {isAnswered && idx === currentQuestion.correctIndex && <Check className="ml-auto w-5 h-5 text-emerald-500" />}
+                    {isAnswered && idx === selectedOption && idx !== currentQuestion.correctIndex && <X className="ml-auto w-5 h-5 text-red-500" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            {isAnswered && (
+              <motion.div 
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className={cn(
+                  "p-5 rounded-2xl mb-8 flex gap-4 border relative z-10",
+                  selectedOption === currentQuestion.correctIndex ? "bg-emerald-500/10 border-emerald-500/20" : "bg-red-500/10 border-red-500/20"
+                )}
+              >
+                <div className="mt-1">
+                  {selectedOption === currentQuestion.correctIndex ? (
+                    <Trophy className="w-5 h-5 text-emerald-400" />
+                  ) : (
+                    <HelpCircle className="w-5 h-5 text-red-400" />
+                  )}
+                </div>
+                <div>
+                  <p className={cn("text-xs font-bold uppercase mb-1 tracking-wider", selectedOption === currentQuestion.correctIndex ? "text-emerald-400" : "text-red-400")}>
+                    {selectedOption === currentQuestion.correctIndex ? "Correct! Nimeipenda Hii!" : "Not quite! Sio Mbaya, Let's learn."}
+                  </p>
+                  <p className="text-sm text-slate-300 leading-relaxed font-light">
+                    {currentQuestion.explanation}
+                  </p>
+                </div>
+              </motion.div>
+            )}
+
+            <div className="mt-auto flex justify-end relative z-10">
+              {!isAnswered ? (
+                <button
+                  onClick={handleCheck}
+                  disabled={selectedOption === null}
+                  className={cn(
+                    "px-10 py-4 rounded-full font-bold transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed",
+                    theme === 'CYBER_TERMINAL' ? "bg-green-600 text-white shadow-[0_0_20px_rgba(22,163,74,0.3)]" : "bg-indigo-600 text-white shadow-[0_0_20px_rgba(79,70,229,0.3)]"
+                  )}
+                >
+                  Verify Answer
+                </button>
+              ) : (
+                <button
+                  onClick={handleNext}
+                  className={cn(
+                    "px-10 py-4 rounded-full font-bold flex items-center gap-2 transition-all transform active:scale-95",
+                    theme === 'CYBER_TERMINAL' ? "bg-green-600 text-white shadow-[0_0_20px_rgba(22,163,74,0.3)]" : "bg-indigo-600 text-white shadow-[0_0_20px_rgba(79,70,229,0.3)]"
+                  )}
+                >
+                  {currentQuestionIndex < exam.questions.length - 1 ? "Next Question" : "View Results"}
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-12 text-center relative z-10">
+            <div className={cn(
+              "w-28 h-28 rounded-full flex items-center justify-center mb-6 shadow-2xl relative",
+              score / exam.questions.length >= 0.7 ? "bg-emerald-500/20 text-emerald-500" : "bg-indigo-500/20 text-indigo-100"
+            )}>
+              <Award className="w-14 h-14" />
+              <div className="absolute -bottom-2 -right-2 bg-white rounded-full p-2 text-slate-900 border-4 border-slate-900">
+                <Trophy className="w-5 h-5" />
+              </div>
+            </div>
+            
+            <h2 className={cn("text-4xl font-black mb-3 tracking-tight", currentTheme.text)}>{exam.title} Complete</h2>
+            <p className="text-slate-400 mb-10 max-w-md text-lg leading-relaxed">
+              {score >= exam.questions.length * 0.7 
+                ? "Excellent performance! Mazee, your mastery of these concepts is solid. Keep pushing the boundaries!" 
+                : "Good attempt! Persistence is the key to mastering STEM. Let's review the concepts and try again soon."}
+            </p>
+            
+            <div className="bg-white/5 border border-white/10 rounded-[2rem] p-10 mb-10 w-full max-w-sm backdrop-blur-md">
+              <div className="text-7xl font-black mb-2 tabular-nums tracking-tighter">
+                {Math.round((score / exam.questions.length) * 100)}%
+              </div>
+              <p className="text-xs uppercase tracking-[0.3em] font-black text-slate-500">Mastery Score</p>
+              <div className="mt-4 flex justify-center gap-1.5">
+                {Array.from({ length: exam.questions.length }).map((_, i) => (
+                  <div key={i} className={cn(
+                    "h-1.5 w-8 rounded-full transition-all",
+                    i < score ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-white/10"
+                  )} />
+                ))}
+              </div>
+            </div>
+
+            <button
+              onClick={onClose}
+              className={cn(
+                "px-12 py-5 rounded-full font-black text-sm uppercase tracking-[0.2em] transition-all transform active:scale-95 group flex items-center gap-3",
+                theme === 'CYBER_TERMINAL' ? "bg-green-600 text-white shadow-[0_0_30px_rgba(22,163,74,0.4)]" : "bg-white text-slate-900"
+              )}
+            >
+              Return to Session
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </button>
+          </div>
+        )}
+      </motion.div>
+    </motion.div>
   );
 }
 
